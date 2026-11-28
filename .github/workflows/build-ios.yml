@@ -24,6 +24,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install Python dependencies
+        run: python3 -m pip install Pillow
+
       - name: Check generated arcade sources
         run: |
           if [ ! -f src/phys/phys_rc.c ] || [ ! -f src/phys/rc_addr.h ] || [ ! -f src/cardb.h ]; then
