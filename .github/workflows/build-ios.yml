@@ -1,0 +1,46 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: "CFBundleIdentifier (e.g. com.wmmt.port)"
+        required: false
+        default: "com.wmmt.port"
+      app_name:
+        description: "App display name"
+        required: false
+        default: "Super3DX+"
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check generated arcade sources
+        run: |
+          if [ ! -f src/phys/phys_rc.c ] || [ ! -f src/phys/rc_addr.h ] || [ ! -f src/cardb.h ]; then
+            echo "::error::Generated sources missing (src/phys/phys_rc.c, src/phys/rc_addr.h, src/cardb.h)."
+            echo "Run 'python build.py gensrc <arcade_folder>' on Windows first and push/commit them to your private fork, or include them in the repo before triggering this workflow."
+            exit 1
+          fi
+
+      - name: Build unsigned iOS IPA
+        run: |
+          python3 platform/ios/build_ipa.py \
+            --out Super3DXPlus-iOS.ipa \
+            --pkg "${{ github.event.inputs.bundle_id }}" \
+            --label "${{ github.event.inputs.app_name }}"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Super3DXPlus-iOS
+          path: Super3DXPlus-iOS.ipa

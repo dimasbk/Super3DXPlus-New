@@ -1,6 +1,6 @@
 #include "bgm.h"
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(WMMT_IOS)
 /* Android: no SDL, the same few calls on pthreads (the music decoded whole and wrapped sample-accurately, as the SDL player's: a MediaPlayer's
  * loop leaves a gap) */
 #include <pthread.h>

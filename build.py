@@ -951,7 +951,7 @@ def _guided(which_one, jobs):
 def main():
     os.environ["PYTHONUTF8"] = "1"  # every Python tool this starts reads and writes UTF-8 (the Windows default, cp1252, cannot hold the Japanese text)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", nargs="?", default="wizard", choices=["wizard", "update", "pi", "android", "gensrc", "refresh", "doctor", "setup-zig", "setup-sdl2", "data", "exe", "package", "all"])
+    ap.add_argument("cmd", nargs="?", default="wizard", choices=["wizard", "update", "pi", "android", "ios", "gensrc", "refresh", "doctor", "setup-zig", "setup-sdl2", "data", "exe", "package", "all"])
     ap.add_argument("arcade", nargs="?", help="the arcade dump: a folder with main and data/ (for data, all and wizard)")
     ap.add_argument("--target", choices=["windows", "linux", "pi", "macos"], default=("windows" if os.name == "nt" else "macos" if platform.system() == "Darwin" else "linux"))
     ap.add_argument("--cc", help="the C compiler command to use (e.g. 'zig cc -target x86_64-windows-gnu')")
@@ -987,6 +987,11 @@ def main():
         return
     if a.cmd in ("pi", "android"):
         _guided(a.cmd, a.jobs)
+        return
+    if a.cmd == "ios":
+        if platform.system() != "Darwin":
+            die("iOS .ipa builds require macOS Xcode SDK. Use .github/workflows/build-ios.yml (see docs/IOS.md) to build from Windows.")
+        run([sys.executable, os.path.join(ROOT, "platform", "ios", "build_ipa.py"), "--out", "Super3DXPlus-iOS.ipa"])
         return
     if a.cmd == "refresh":
         if not a.arcade:
