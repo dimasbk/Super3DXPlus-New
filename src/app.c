@@ -3765,6 +3765,7 @@ static void movie_close(void) {
  * a menu, an option, a fix that stays on one machine does not touch it. Bump it by one in the commit that makes such a change, and say why in the log
  * of docs/VERSUS.md "Protocol versions". The static asserts below hold the wire's own numbers: one that fails means the wire changed, so bump this. */
 #define VS_BUILD 172
+#define VS_MATCH_HOST "127.0.0.1" /* default matchmaking server (override with MT3DX_MATCH_HOST or typing IP) */
 /* and the car's special colour (menu ccolor: 0 its own) */
 #define VS_PROFILE_CC 21
 #define VS_PROFILE 22
@@ -4041,8 +4042,9 @@ int app_net_act(void) {
 
 /* everything of the versus off: the client, the host, the LAN's search */
 static void vs_off(void) {
-  if (net_is_open() || vs_host_is_open()) fprintf(stderr, "versus: off (screen %d, state %d)\n", G.menu.screen, G.menu.vs.state);
+  if (net_is_open() || net_match_active() || vs_host_is_open()) fprintf(stderr, "versus: off (screen %d, state %d)\n", G.menu.screen, G.menu.vs.state);
   net_close();
+  net_match_cancel();
   vs_host_close();
   nat_close();
   net_scan(0, 0);
@@ -4226,7 +4228,7 @@ static void vs_menu(void) {
   if (m->screen != MENU_VS && m->screen != MENU_VS_AREA && m->screen != MENU_VS_MATCH && m->screen != MENU_VS_STAR &&
       !(m->screen == MENU_BGM && m->vs.day) && !(m->screen == MENU_SETTING && m->vs.tuning)) { /* left the screen */
     m->vs.tuning = m->vs.tuned = 0;
-    if (net_is_open() || vs_host_is_open() || m->vs.n_found) vs_off();
+    if (net_is_open() || net_match_active() || vs_host_is_open() || m->vs.n_found) vs_off();
     m->vs.state = MENU_VS_OFF, m->vs.n = 0;
     return;
   }
@@ -4244,6 +4246,27 @@ static void vs_menu(void) {
     }
     if (!strncmp(a, "host", 4) && m->vs.state == MENU_VS_LOBBY && !m->vs.area_go && m->vs.n >= (a[4] == ':' ? atoi(a + 5) : 2) && tick > 400) m->vs.start = 1; /* (the test players ready themselves, below) */
     if (!strncmp(a, "join", 4) && m->vs.state == MENU_VS_LOBBY && !getenv("MT3DX_NOREADY")) m->vs.ready = 1;
+  }
+  if (m->vs.matchmake) {
+    int mm = m->vs.matchmake;
+    m->vs.matchmake = 0;
+    m->vs.n = 0;
+    m->vs.note[0] = 0;
+    if (mm < 0) {
+      net_match_cancel();
+      m->vs.state = MENU_VS_OFF;
+    } else {
+      vs_off();
+      const char *env_h = getenv("MT3DX_MATCH_HOST");
+      const char *mhost = strchr(m->vs.ip, '.') ? m->vs.ip : (env_h && env_h[0] ? env_h : VS_MATCH_HOST);
+      if (net_match_start(mhost, NET_PORT, G.vs_id, VS_BUILD) == 0) {
+        m->vs.state = MENU_VS_SEARCHING;
+        snprintf(m->vs.note, sizeof m->vs.note, "SEARCHING FOR MATCH...");
+        fprintf(stderr, "versus: matchmaking on %s:%d (build %d) as %08x\n", mhost, NET_PORT, VS_BUILD, G.vs_id);
+      } else {
+        snprintf(m->vs.note, sizeof m->vs.note, "COULD NOT REACH MATCHMAKER");
+      }
+    }
   }
   if (m->vs.connect) {
     int c = m->vs.connect;
@@ -4304,6 +4327,25 @@ static void vs_menu(void) {
       m->vs.invite[0] = m->vs.addr[0] = 0;
       if (ni->state == NAT_FAILED && ni->ip[0]) snprintf(m->vs.addr, sizeof m->vs.addr, "%s : %d", ni->ip, ni->port);
     }
+  }
+  if (m->vs.state == MENU_VS_SEARCHING) {
+    char mip[16];
+    int mport = 0;
+    int mr = net_match_poll(now, mip, &mport);
+    if (mr == 1) {
+      if (net_open(mip, mport, G.vs_id) == 0) {
+        m->vs.state = MENU_VS_CONNECTING;
+        m->vs.note[0] = 0;
+        G.vs_asked = now;
+        fprintf(stderr, "versus: matched on port %d\n", mport);
+      } else {
+        m->vs.state = MENU_VS_OFF;
+        snprintf(m->vs.note, sizeof m->vs.note, "MATCHED BUT COULD NOT CONNECT");
+      }
+    } else if (mr < 0) {
+      m->vs.state = MENU_VS_OFF;
+    }
+    return;
   }
   if (m->vs.state == MENU_VS_OFF) vs_search(now);
   if (!net_is_open()) {

@@ -449,6 +449,7 @@ typedef struct {
     int kind;            /* MENU_VS_LAN, MENU_VS_NET */
     char ip[16]; /* the address typed, or a 15 digit room code */
     int connect;         /* the screen's ask: 1 connect (the server's: to ip; else host), -1 disconnect (the app clears it) */
+    int matchmake;       /* the screen's ask: 1 find match on matchmaker, -1 cancel (the app clears it) */
     int join;            /* the screen's ask: join found game join - 1 (the app clears it) */
     int hosting;         /* the app's: this device hosts the lobby */
     int n_found;         /* the app's: the games nearby (LAN) */
@@ -524,7 +525,7 @@ typedef struct {
   float axis_base[56]; /* the axes as they were when the wait for one began (a wheel's pedal rests at the end of its throw) */
   int axis_cand[8], n_axis_cand, axis_choose, axis_pick; /* the wait for an axis: those that moved in its 5 s, then the choice between them */
 } menu_state;
-enum { MENU_VS_OFF, MENU_VS_CONNECTING, MENU_VS_LOBBY, MENU_VS_LOADING, MENU_VS_RACE };
+enum { MENU_VS_OFF, MENU_VS_CONNECTING, MENU_VS_SEARCHING, MENU_VS_LOBBY, MENU_VS_LOADING, MENU_VS_RACE };
 enum { MENU_VS_LAN, MENU_VS_NET, MENU_VS_KINDS };
 #define MENU_VS_RAMPS 22
 

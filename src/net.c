@@ -11,7 +11,7 @@
 #include "netdiag.h"
 #include "netsock.h"
 
-enum { HELLO = 1, LOBBY, START, GO, RACE, BYE, DISCOVER, OFFER, CLOSED };
+enum { HELLO = 1, LOBBY, START, GO, RACE, BYE, DISCOVER, OFFER, CLOSED, MATCH_REQ = 12, MATCH_OK = 13, MATCH_CANCEL = 14 };
 #define SCAN_EVERY 1.0
 #define SCAN_GONE 4.0
 #define HELLO_EVERY 0.5
@@ -495,6 +495,88 @@ int net_found_list(net_found *out, int max) {
   int n = S.n < max ? S.n : max;
   memcpy(out, S.found, sizeof out[0] * (size_t)n);
   return n;
+}
+
+/* ---- matchmaking client (MATCH_REQ / MATCH_OK / MATCH_CANCEL) ---- */
+static struct {
+  net_fd fd;
+  uint32_t id;
+  int build;
+  char ip[16];
+  double last_req;
+} M = { .fd = NET_NOFD };
+
+int net_match_start(const char *host, int port, uint32_t id, int build) {
+  net_match_cancel();
+  if (net_sock_init() != 0) return -1;
+  struct sockaddr_in a;
+  memset(&a, 0, sizeof a);
+  a.sin_family = AF_INET;
+  a.sin_port = htons((uint16_t)port);
+  if (inet_pton(AF_INET, host, &a.sin_addr) != 1) {
+    struct addrinfo hints, *res = NULL;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(host, NULL, &hints, &res) != 0 || !res) return -1;
+    a.sin_addr = ((struct sockaddr_in *)res->ai_addr)->sin_addr;
+    freeaddrinfo(res);
+  }
+  if (!inet_ntop(AF_INET, &a.sin_addr, M.ip, sizeof M.ip)) return -1;
+  net_fd fd = socket(AF_INET, SOCK_DGRAM, 0);
+  if (!net_fd_ok(fd)) return -1;
+  if (connect(fd, (struct sockaddr *)&a, sizeof a) != 0) {
+    net_fd_close(fd);
+    return -1;
+  }
+  net_fd_nonblock(fd);
+  M.fd = fd;
+  M.id = id;
+  M.build = build;
+  M.last_req = -1e9;
+  return 0;
+}
+
+void net_match_cancel(void) {
+  if (!net_fd_ok(M.fd)) return;
+  unsigned char b[8];
+  head(b, MATCH_CANCEL);
+  put32(b + 4, M.id);
+  send(M.fd, (const char *)b, sizeof b, 0);
+  net_fd_close(M.fd);
+  memset(&M, 0, sizeof M);
+  M.fd = NET_NOFD;
+}
+
+int net_match_active(void) { return net_fd_ok(M.fd); }
+
+int net_match_poll(double now, char ip_out[16], int *port_out) {
+  if (!net_fd_ok(M.fd)) return -1;
+  unsigned char b[64];
+  for (;;) {
+    net_ssize n = recv(M.fd, (char *)b, sizeof b, 0);
+    if (n <= 0) break;
+    if (n >= 6 && b[0] == 'W' && b[1] == 'V' && b[2] == 1 && b[3] == MATCH_OK) {
+      int port = b[4] | ((int)b[5] << 8);
+      if (port > 0) {
+        snprintf(ip_out, 16, "%s", M.ip);
+        *port_out = port;
+        net_fd_close(M.fd);
+        memset(&M, 0, sizeof M);
+        M.fd = NET_NOFD;
+        return 1;
+      }
+    }
+  }
+  if (now - M.last_req >= 1.0) {
+    M.last_req = now;
+    unsigned char req[9];
+    head(req, MATCH_REQ);
+    put32(req + 4, M.id);
+    req[8] = (unsigned char)M.build;
+    send(M.fd, (const char *)req, sizeof req, 0);
+  }
+  return 0;
 }
 
 /* ---- the room code: a game's address and port as one number (ip * 65536 + port, 15 digits), which the keypad can type and which keeps the

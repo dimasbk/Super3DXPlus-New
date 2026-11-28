@@ -80,5 +80,11 @@ int net_room_parse(const char *text, char ip[16], int *port);
 uint32_t net_random32(void);
 void net_scan(double now, int on);
 int net_found_list(net_found *out, int max);
+/* matchmaking queue on the matchmaker server: resolves host (IPv4 or hostname), sends MATCH_REQ */
+int net_match_start(const char *host, int port, uint32_t id, int build);
+void net_match_cancel(void);
+int net_match_active(void);
+/* poll matchmaking: 0 still searching, 1 matched (ip_out and *port_out filled), -1 not active/error */
+int net_match_poll(double now, char ip_out[16], int *port_out);
 
 #endif

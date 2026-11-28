@@ -10173,7 +10173,7 @@ void menu_name_ascii(const menu_state *m, char *out, int n) {
 #define VS_TEXT 107000
 #define VS_ICON 107010
 #define VS_LINE 107020
-enum { VS_KEYS = 12, VS_CONNECT = VS_KEYS, VS_RAMP_L, VS_RAMP_R, VS_KM_L, VS_KM_R, VS_START, VS_HOSTNET /* (online: host a game here) */, VS_AUTO /* (a player's: ready by itself each round) */, VS_BUTTONS };
+enum { VS_KEYS = 12, VS_CONNECT = VS_KEYS, VS_RAMP_L, VS_RAMP_R, VS_KM_L, VS_KM_R, VS_START, VS_HOSTNET /* (online: host a game here) */, VS_AUTO /* (a player's: ready by itself each round) */, VS_MATCHMAKE /* (online: find a match) */, VS_BUTTONS };
 #define VS_LEFT 60.0f
 #define VS_RIGHT 520.0f
 #define VS_RIGHT_W 460.0f
@@ -10197,6 +10197,7 @@ static void vs_button(const menu_state *m, int b, float r[4]) {
     { VS_RIGHT, 568, VS_RIGHT_W, 58 }, /* START */
     { VS_LEFT + 210, 512, 200, 56 },   /* HOST ONLINE */
     { VS_LEFT, 568, 410, 44 },         /* AUTO READY */
+    { VS_LEFT, 574, 410, 46 },         /* FIND MATCH */
   };
   memcpy(r, R[b - VS_KEYS], sizeof R[0]);
   if (b == VS_CONNECT && m->vs.kind == MENU_VS_NET && m->vs.state == MENU_VS_OFF) r[2] = 200; /* (the address's CONNECT leaves room for HOST ONLINE) */
@@ -10226,7 +10227,7 @@ static int vs_hit(const menu_state *m, float x, float y) {
 static int vs_visible(const menu_state *m, int b) {
   if (b < VS_KEYS && m->vs.state != MENU_VS_OFF) return 0;
   if (b < VS_KEYS && m->vs.kind != MENU_VS_NET && b >= m->vs.n_found) return 0;
-  if (b == VS_HOSTNET) return m->vs.kind == MENU_VS_NET && m->vs.state == MENU_VS_OFF;
+  if (b == VS_HOSTNET || b == VS_MATCHMAKE) return m->vs.kind == MENU_VS_NET && m->vs.state == MENU_VS_OFF;
   if (b == VS_START || b == VS_AUTO) return m->vs.state == MENU_VS_LOBBY && (b == VS_START || m->vs.me != m->vs.host); /* (a player's READY takes the host's START's place) */
   if (b > VS_CONNECT && !vs_host(m)) return 0;
   return b != VS_RAMP_L && b != VS_RAMP_R; /* the area is voted (MENU_VS_AREA) */
@@ -10286,7 +10287,15 @@ static void vs_step(menu_state *m, const menu_in *in) {
   } else if (b == VS_HOSTNET) { /* host a game here, the router asked to open its port */
     m->vs.connect = 2;
     snd_menu(SND_SELECT);
+  } else if (b == VS_MATCHMAKE) { /* find a match via matchmaking server */
+    m->vs.matchmake = 1;
+    snd_menu(SND_SELECT);
   } else if (b == VS_CONNECT) {
+    if (m->vs.state == MENU_VS_SEARCHING) {
+      m->vs.matchmake = -1;
+      snd_menu(SND_CANCEL);
+      return;
+    }
     if (m->vs.state == MENU_VS_OFF && !len && m->vs.kind == MENU_VS_NET) return;
     m->vs.connect = m->vs.state == MENU_VS_OFF ? 1 : -1;
     snd_menu(m->vs.connect > 0 ? SND_SELECT : SND_CANCEL);
@@ -10426,7 +10435,8 @@ static void draw_vs(const menu_state *m, int clock, int bars, float screen_w, fl
   }
   vs_button(m, VS_CONNECT, r);
   hud_ui_button(r[0], r[1], r[2], r[3], vs_lit(m, VS_CONNECT));
-  const char *act = m->vs.kind == MENU_VS_NET ? (off ? "CONNECT" : m->vs.hosting ? "STOP HOSTING" : "DISCONNECT")
+  const char *act = m->vs.state == MENU_VS_SEARCHING ? "CANCEL"
+                    : m->vs.kind == MENU_VS_NET ? (off ? "CONNECT" : m->vs.hosting ? "STOP HOSTING" : "DISCONNECT")
                     : off                     ? "HOST A GAME"
                     : m->vs.hosting           ? "STOP HOSTING"
                                               : "LEAVE";
@@ -10435,12 +10445,15 @@ static void draw_vs(const menu_state *m, int clock, int bars, float screen_w, fl
     vs_button(m, VS_HOSTNET, r);
     hud_ui_button(r[0], r[1], r[2], r[3], vs_lit(m, VS_HOSTNET));
     vs_centred("HOST ONLINE", r, 2.6f, 1, 1, 1, 0.95f);
+    vs_button(m, VS_MATCHMAKE, r);
+    hud_ui_button(r[0], r[1], r[2], r[3], vs_lit(m, VS_MATCHMAKE));
+    vs_centred("FIND MATCH", r, 2.8f, 1, 1, 1, 0.95f);
   }
-  if (m->vs.note[0]) hud_ui_text(m->vs.note, VS_LEFT, 584, 2.5f, 1, 0.85f, 0.4f, 1);
+  if (m->vs.note[0]) hud_ui_text(m->vs.note, VS_LEFT, 626, 2.5f, 1, 0.85f, 0.4f, 1);
   if (m->vs.last_place) {
     char s[48];
     snprintf(s, sizeof s, "LAST RACE: %s OF %d", vs_place_name(m->vs.last_place), m->vs.last_n);
-    hud_ui_text(s, VS_LEFT, 612, 2.5f, 1, 1, 1, 0.9f);
+    hud_ui_text(s, VS_LEFT, 654, 2.5f, 1, 1, 1, 0.9f);
   }
   /* the lobby */
   vs_label("PLAYERS", VS_RIGHT, 140, 2.5f, 0.85f);
